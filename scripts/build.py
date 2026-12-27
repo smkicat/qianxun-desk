@@ -33,7 +33,6 @@ def collect(pattern, suffix):
 
 if platform == "android":
     app.pop("updates", None)
-if platform == "android":
     app.update(name="千寻客服", slug="qianxundesk")
     if signed:
         app["android"].update(keystore=os.environ["ANDROID_STORE"], keyAlias="qianxun-desk", v1Signing=True)
@@ -41,10 +40,15 @@ if platform == "android":
         app["identifier"] += ".preview"
         app["name"] += " 预览"
 elif platform == "macos" and signed:
-    app["macos"] = dict(signingIdentity=os.environ["MAC_IDENTITY"], notarize=dict(keychainProfile="desk-notary"))
+    app["macos"].update(signingIdentity=os.environ["MAC_IDENTITY"],
+                        notarize=dict(keychainProfile="desk-notary", keychain=os.environ["MAC_CHAIN"]))
 
-config.write_text(json.dumps(app, ensure_ascii=False), encoding="utf-8")
-run("go","tool","mygo","build","-platform",target)
+original = config.read_bytes()
+try:
+    config.write_text(json.dumps(app, ensure_ascii=False), encoding="utf-8")
+    run("go","tool","mygo","build","-platform",target)
+finally:
+    config.write_bytes(original)
 if platform == "windows":
     collect("windows-amd64/*-setup-*-amd64.exe","-windows-amd64-setup.exe")
     collect("windows-amd64/QianxunDesk.exe","-windows-amd64.exe")
@@ -61,12 +65,23 @@ elif platform == "android":
     if f"package: name='{app['identifier']}'" not in meta or "native-code: 'arm64-v8a'" not in meta:
         sys.exit("Invalid Android package")
     cert = subprocess.check_output([tools/"apksigner","verify","--print-certs",apk],text=True)
-    if signed and "certificate SHA-256 digest: 29ea73702ffc564f0357226b4ba1657c1ffdc201a89535411bef4229766a86a8" not in cert:
-        sys.exit("Unexpected Android signer")
+    manifest = subprocess.check_output([tools/"aapt","dump","xmltree",apk,"AndroidManifest.xml"], text=True)
+    for marker in ("dev.mygo.DutyService", "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"):
+        if marker not in manifest:
+            sys.exit("Android manifest missing " + marker)
+    if signed:
+        from android_manifest import write_manifest
+        signer = "29ea73702ffc564f0357226b4ba1657c1ffdc201a89535411bef4229766a86a8"
+        if "certificate SHA-256 digest: " + signer not in cert:
+            sys.exit("Unexpected Android signer")
+        code = int(re.search(r"versionCode='([0-9]+)'", meta).group(1))
+        write_manifest(out / (name + "-android-arm64.apk"), version, code, signer)
 elif platform == "macos":
     dmg = collect("darwin-*/*.dmg","-macos-universal.dmg")
     bundle, = Path("build").glob("darwin-*/*.app")
-    run("lipo", "-verify_arch", "arm64", "x86_64", bundle / "Contents/MacOS/QianxunDesk")
+    binary = bundle / "Contents/MacOS/QianxunDesk"
+    run("lipo", binary, "-archs")
+    run("lipo", binary, "-verify_arch", "arm64", "x86_64")
     run("codesign","--verify","--strict","--deep",bundle)
     run("hdiutil","verify",dmg)
     if signed:

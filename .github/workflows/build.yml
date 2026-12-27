@@ -1,7 +1,7 @@
 name: Client packages
 on:
   push:
-    tags: ['build/v*', 'preview/v*']
+    tags: ['build/v*', 'preview/v*', 'publish/v*']
   workflow_dispatch:
     inputs:
       mac_only:
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: preview-${{ github.ref }}
+  group: client-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,11 +24,13 @@ jobs:
       matrix:
         platform: ${{ fromJSON(inputs.mac_only && '["macos"]' || '["windows","android","macos"]') }}
     runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || matrix.platform == 'android' && 'ubuntu-24.04' || 'macos-15' }}
-    timeout-minutes: 40
+    timeout-minutes: 45
+    environment: ${{ startsWith(github.ref, 'refs/tags/publish/') && format('release-{0}', matrix.platform) || 'preview' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.27.5'
@@ -40,7 +42,14 @@ jobs:
           go mod verify
           git diff --exit-code -- go.mod go.sum
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "${GITHUB_REF_NAME#*/}" == "$(cat VERSION)"* ]]
+            version="$(cat VERSION)"
+            tag="${GITHUB_REF_NAME#*/}"
+            [[ "$tag" == "$version"* ]]
+            [[ "$tag" == "$version" || "${tag#"$version"}" =~ ^-r[1-9][0-9]*$ ]]
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+            if [[ "$GITHUB_REF_NAME" == publish/* ]]; then
+              [[ "$tag" == "$version" ]]
+            fi
           fi
       - name: Windows workbench tests
         if: matrix.platform == 'windows'
@@ -54,8 +63,35 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" "platforms;android-36" "ndk;28.2.13676358"
-      - name: Compile and validate
+      - name: Compile and validate preview
+        if: "!startsWith(github.ref, 'refs/tags/publish/')"
         run: python scripts/build.py ${{ matrix.platform }}
+      - name: Sign Windows update and verify both signatures
+        if: startsWith(github.ref, 'refs/tags/publish/') && matrix.platform == 'windows'
+        env:
+          CHANNEL: release
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if (!$env:MYGO_UPDATER_PRIVATE_KEY) { throw 'Missing update signing key' }
+          python scripts/build.py windows
+      - name: Sign Android package and verify manifest
+        if: startsWith(github.ref, 'refs/tags/publish/') && matrix.platform == 'android'
+        env:
+          CHANNEL: release
+          APK_P12_BASE64: ${{ secrets.APK_P12_BASE64 }}
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MYGO_ANDROID_KEYSTORE_PASSWORD }}
+        run: bash scripts/sign-android.sh
+      - name: Sign and notarize universal DMG
+        if: startsWith(github.ref, 'refs/tags/publish/') && matrix.platform == 'macos'
+        env:
+          CHANNEL: release
+          MAC_IDENTITY: ${{ vars.MAC_IDENTITY }}
+          MAC_P12_BASE64: ${{ secrets.MAC_P12_BASE64 }}
+          MAC_P12_PASSWORD: ${{ secrets.MAC_P12_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: bash scripts/sign-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: desk-${{ matrix.platform }}
@@ -64,8 +100,8 @@ jobs:
           retention-days: 2
           compression-level: 0
 
-  preview:
-    if: startsWith(github.ref, 'refs/tags/preview/v')
+  publish:
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/preview/v') || startsWith(github.ref, 'refs/tags/publish/v'))
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -81,18 +117,25 @@ jobs:
           pattern: desk-*
           path: dist
           merge-multiple: true
-      - name: Publish verified preview
+      - name: Publish checksummed packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           version="$(cat VERSION)"
-          [[ "$GITHUB_REF_NAME" == "preview/$version" ]]
           cd dist
-          test "$(find . -type f | wc -l)" -eq 4
+          if [[ "$GITHUB_REF_NAME" == "publish/$version" ]]; then
+            test "$(find . -type f | wc -l)" -eq 7
+            test -s android.json
+            test -s update-windows-amd64.json
+            flags=(--title "千寻客服 $version" --notes "Windows 更新包已做应用内签名，无 Authenticode。Android 为正式签名，macOS 为已公证的通用 DMG。")
+          else
+            test "$(find . -type f | wc -l)" -eq 4
+            flags=(--prerelease --title "千寻客服 $version 预览版" --notes "仅供测试。Windows 未签 Authenticode，Android 使用独立预览包名和测试签名，macOS 为本地签名、未公证。不会推送给现有客户端。")
+          fi
+          test -s "QianxunDesk-${version#v}-macos-universal.dmg"
+          sha256sum * > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
           cp ../LICENSE ../THIRD_PARTY_NOTICES.md .
-          sha256sum QianxunDesk-* > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "千寻客服 $version 预览版" \
-            --notes "仅供测试。Windows 未签 Authenticode，Android 使用独立预览包名和测试签名，macOS 为本地签名、未公证。不会推送给现有客户端。" \
-            QianxunDesk-* SHA256SUMS.txt LICENSE THIRD_PARTY_NOTICES.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" ./*
