@@ -1,0 +1,20 @@
+{
+  "mobile": {
+    "id": "qianxunduty",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "DutyPlugin",
+      "permissions": [
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_SPECIAL_USE",
+        "REQUEST_INSTALL_PACKAGES",
+        "POST_NOTIFICATIONS"
+      ],
+      "application": [
+        "<service android:name=\"dev.mygo.DutyService\" android:exported=\"false\" android:stopWithTask=\"false\" android:foregroundServiceType=\"specialUse\"><property android:name=\"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE\" android:value=\"User-started live customer support shift with incoming conversation alerts, connection status and an explicit stop action. No unattended background start.\" /></service>"
+      ]
+    }
+  }
+}

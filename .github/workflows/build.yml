@@ -1,0 +1,97 @@
+name: Client packages
+on:
+  push:
+    tags: ['build/v*', 'preview/v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'smkicat/qianxun-desk'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: windows, os: windows-2022}
+          - {platform: android, os: ubuntu-24.04}
+          - {platform: macos, os: macos-15}
+          - {platform: ios, os: macos-15}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check dependencies and version
+        shell: bash
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "${GITHUB_REF_NAME#*/}" == "$(cat VERSION)"* ]]
+          fi
+      - name: Windows workbench tests
+        if: matrix.platform == 'windows'
+        run: |
+          go test -count=1 ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go vet ./...
+      - name: Android toolchain
+        if: matrix.platform == 'android'
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" "platforms;android-36" "ndk;28.2.13676358"
+      - name: Compile and validate
+        run: python scripts/build.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desk-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+
+  preview:
+    if: startsWith(github.ref, 'refs/tags/preview/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: desk-*
+          path: dist
+          merge-multiple: true
+      - name: Publish verified preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          version="$(cat VERSION)"
+          [[ "$GITHUB_REF_NAME" == "preview/$version" ]]
+          cd dist
+          test "$(find . -type f | wc -l)" -eq 5
+          cp ../LICENSE ../THIRD_PARTY_NOTICES.md .
+          sha256sum QianxunDesk-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "千寻客服 $version 预览版" \
+            --notes "仅供测试。Windows 未签 Authenticode，Android 使用独立预览包名和测试签名，macOS 为本地签名、未公证，iOS 为未签名编译产物，无法直接安装。iOS 仅支持前台提醒。不会推送给现有客户端。" \
+            QianxunDesk-* SHA256SUMS.txt LICENSE THIRD_PARTY_NOTICES.md

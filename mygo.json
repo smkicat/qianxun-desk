@@ -1,0 +1,15 @@
+{
+  "name": "QianxunDesk",
+  "identifier": "com.qianxunjuhe.desk",
+  "version": "0.1.3",
+  "icon": "icon.png",
+  "out": "build",
+  "android": {
+    "minSdk": 26
+  },
+  "updates": {
+    "publicKey": "sgMwl8AU2Qlvh1HMGkk9jvj+atPaFdWGw8ilKx2cEdk=",
+    "url": "https://chat.qianxunjuhe.com/desktop/releases",
+    "deltas": 0
+  }
+}
