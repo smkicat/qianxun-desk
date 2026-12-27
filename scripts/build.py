@@ -19,7 +19,7 @@ if f'const version = "{version}"' not in Path("main.go").read_text(encoding="utf
 out = Path("dist")
 out.mkdir(exist_ok=False)
 name = f"QianxunDesk-{version}"
-target = {"windows":"windows/amd64", "android":"android/arm64", "macos":"darwin/universal", "ios":"ios"}[platform]
+target = {"windows":"windows/amd64", "android":"android/arm64", "macos":"darwin/universal"}[platform]
 
 def run(*args):
     subprocess.run(args, check=True)
@@ -31,7 +31,7 @@ def collect(pattern, suffix):
     shutil.copyfile(files[0], out / (name + suffix))
     return files[0]
 
-if platform in ("android","ios"):
+if platform == "android":
     app.pop("updates", None)
 if platform == "android":
     app.update(name="千寻客服", slug="qianxundesk")
@@ -40,11 +40,6 @@ if platform == "android":
     else:
         app["identifier"] += ".preview"
         app["name"] += " 预览"
-elif platform == "ios":
-    app["ios"] = dict(distribution="unsigned")
-    if signed:
-        app["ios"] = dict(distribution="app-store", provisioningProfile=os.environ["IOS_PROFILE"],
-                          buildNumber=os.environ["GITHUB_RUN_ID"] + "." + os.environ["GITHUB_RUN_ATTEMPT"])
 elif platform == "macos" and signed:
     app["macos"] = dict(signingIdentity=os.environ["MAC_IDENTITY"], notarize=dict(keychainProfile="desk-notary"))
 
@@ -70,9 +65,9 @@ elif platform == "android":
         sys.exit("Unexpected Android signer")
 elif platform == "macos":
     dmg = collect("darwin-*/*.dmg","-macos-universal.dmg")
+    bundle, = Path("build").glob("darwin-*/*.app")
+    run("lipo", "-verify_arch", "arm64", "x86_64", bundle / "Contents/MacOS/QianxunDesk")
+    run("codesign","--verify","--strict","--deep",bundle)
     run("hdiutil","verify",dmg)
     if signed:
         run("xcrun","stapler","validate",dmg)
-else:
-    ipa = collect("ios-arm64/*.ipa","-ios.ipa" if signed else "-ios-unsigned.ipa")
-    run("unzip","-tq",ipa)

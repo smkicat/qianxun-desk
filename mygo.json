@@ -11,5 +11,10 @@
     "publicKey": "sgMwl8AU2Qlvh1HMGkk9jvj+atPaFdWGw8ilKx2cEdk=",
     "url": "https://chat.qianxunjuhe.com/desktop/releases",
     "deltas": 0
+  },
+  "macos": {
+    "formats": [
+      "dmg"
+    ]
   }
 }

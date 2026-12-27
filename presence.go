@@ -11,18 +11,13 @@ import (
 )
 
 func (d *desk) device() support.Device {
-	// Older reception APIs use two native priority classes. The socket
-	// still sends the actual OS. A suspended iPhone cannot receive live alerts.
+	// The reception API uses "windows" for the native desktop priority
+	// class. The websocket still reports the actual operating system.
 	platform := runtime.GOOS
-	enabled := d.prefs.Enabled
-	switch platform {
-	case "darwin":
+	if platform == "darwin" {
 		platform = "windows"
-	case "ios":
-		platform = "android"
-		enabled = enabled && d.focused
 	}
-	return support.Device{ID: d.prefs.DeviceID, Platform: platform, Enabled: enabled, Locked: d.locked, Visible: d.focused && !d.locked}
+	return support.Device{ID: d.prefs.DeviceID, Platform: platform, Enabled: d.prefs.Enabled, Locked: d.locked, Visible: d.focused && !d.locked}
 }
 
 // Coalesce bursts and serialize pulses so an older acknowledgement cannot

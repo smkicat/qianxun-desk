@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"strings"
 	"time"
 
@@ -123,9 +122,7 @@ func (d *desk) settings() {
 			ui.Watch(silent.Get, func(v, old bool) { d.prefs.Silent = v; d.savePreferences() })
 			d.platformSettings()
 			small("试听提醒").OnClick(d.preview)
-			if runtime.GOOS != "ios" {
-				caption("电脑优先提醒，锁屏、离线或超时后由手机补充提醒。通知不展示客户消息正文。")
-			}
+			caption("电脑优先提醒，锁屏、离线或超时后由手机补充提醒。通知不展示客户消息正文。")
 		})
 		u := d.c.User()
 		name, email := ui.NewSignal(u.Nickname), ui.NewSignal(u.Email)

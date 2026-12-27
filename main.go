@@ -27,7 +27,7 @@ import (
 var icon []byte
 
 const version = "0.1.3"
-const mobile = runtime.GOOS == "android" || runtime.GOOS == "ios"
+const mobile = runtime.GOOS == "android"
 
 type application struct {
 	window          *mygo.Window
@@ -53,7 +53,7 @@ func preferencesPath(user int64) string {
 	return filepath.Join(root, "QianxunDesk", fmt.Sprintf("settings-%d.json", user))
 }
 func readPrefs(user int64) preferences {
-	p := preferences{Enabled: runtime.GOOS != "android", Volume: 65}
+	p := preferences{Enabled: !mobile, Volume: 65}
 	if raw, err := os.ReadFile(preferencesPath(user)); err == nil {
 		_ = json.Unmarshal(raw, &p)
 	}
@@ -62,7 +62,7 @@ func readPrefs(user int64) preferences {
 	}
 	p.Volume = min(100, max(0, p.Volume))
 	p.SendKey = preferredSendKey(p.SendKey, mobile)
-	if runtime.GOOS == "android" {
+	if mobile {
 		p.Enabled = false
 	}
 	return p

@@ -3,6 +3,11 @@ on:
   push:
     tags: ['build/v*', 'preview/v*']
   workflow_dispatch:
+    inputs:
+      mac_only:
+        description: Build only the universal macOS DMG
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -17,12 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {platform: windows, os: windows-2022}
-          - {platform: android, os: ubuntu-24.04}
-          - {platform: macos, os: macos-15}
-          - {platform: ios, os: macos-15}
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(inputs.mac_only && '["macos"]' || '["windows","android","macos"]') }}
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || matrix.platform == 'android' && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -89,9 +90,9 @@ jobs:
           version="$(cat VERSION)"
           [[ "$GITHUB_REF_NAME" == "preview/$version" ]]
           cd dist
-          test "$(find . -type f | wc -l)" -eq 5
+          test "$(find . -type f | wc -l)" -eq 4
           cp ../LICENSE ../THIRD_PARTY_NOTICES.md .
           sha256sum QianxunDesk-* > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "千寻客服 $version 预览版" \
-            --notes "仅供测试。Windows 未签 Authenticode，Android 使用独立预览包名和测试签名，macOS 为本地签名、未公证，iOS 为未签名编译产物，无法直接安装。iOS 仅支持前台提醒。不会推送给现有客户端。" \
+            --notes "仅供测试。Windows 未签 Authenticode，Android 使用独立预览包名和测试签名，macOS 为本地签名、未公证。不会推送给现有客户端。" \
             QianxunDesk-* SHA256SUMS.txt LICENSE THIRD_PARTY_NOTICES.md
