@@ -292,9 +292,9 @@ func (d *desk) sidebar(tight bool) {
 						}
 						return paper
 					}), s.Hover(s.Background(surface))).OnClick(func() { d.open(c.ID) }).Children(func() {
-					ui.Row().Style(full, s.Align(s.Center)).Children(func() {
+					ui.Row().Style(full, s.Align(s.Center), s.Gap(6)).Children(func() {
 						ui.Text(ellipsis(c.Name(), 13)).Style(flex, s.FontWeight(s.Bold), s.FontSize(15), s.SingleLine(true), s.Overflow(s.Clip))
-						caption(support.Clock(c.LastMessageAt))
+						ui.Text(support.Clock(c.LastMessageAt)).Style(subtle, s.NoWrap(true), s.Shrink(0))
 						if c.AgentUnreadCount > 0 {
 							ui.Text(fmt.Sprint(c.AgentUnreadCount)).Style(s.FontSize(12), s.TextColor(paper), s.Background(blue), s.Padding(2, 6), s.Radius(9))
 						}

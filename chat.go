@@ -134,7 +134,14 @@ func (d *desk) bubble(m support.Message, narrow bool) {
 		}
 		ui.Column().Style(s.MaxWidth(width), s.MinWidth(0), s.Gap(5), s.Align(align)).Children(func() {
 			ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-				caption(ellipsis(name, 14) + "   " + support.Clock(m.SentAt))
+				nameLimit := 14
+				if narrow && self {
+					nameLimit = 6
+				}
+				caption(ellipsis(name, nameLimit))
+				if m.SentAt != "" {
+					ui.Text(support.Clock(m.SentAt)).Style(subtle, s.NoWrap(true), s.Shrink(0))
+				}
 				if self && m.RecalledAt == "" {
 					if m.CustomerRead {
 						caption("已读")

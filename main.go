@@ -26,7 +26,7 @@ import (
 //go:embed tray.png
 var icon []byte
 
-const version = "0.1.3"
+const version = "0.1.4"
 const mobile = runtime.GOOS == "android"
 
 type application struct {

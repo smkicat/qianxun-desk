@@ -84,7 +84,11 @@ func TestAssignedChat(t *testing.T) {
 				case "/api/dashboard/conversation/91":
 					data = convo
 				case "/api/dashboard/conversation/message_list":
-					data = map[string]any{"results": []support.Message{{ID: 2, SenderType: "customer", MessageType: "html", Content: "<p>如何创建密钥？</p>", SentAt: "2026-12-24 09:15:06"}}}
+					data = map[string]any{"results": []support.Message{
+						{ID: 1, SenderType: "system", MessageType: "text", Content: "您好，请描述您遇到的问题。", SentAt: "2026-12-23 15:07:02"},
+						{ID: 2, SenderType: "customer", MessageType: "html", Content: "<p>如何创建密钥？</p>", SentAt: "2026-12-23 15:18:06"},
+						{ID: 3, SenderType: "agent", SenderID: 5, SenderName: "千寻客服", CustomerRead: true, MessageType: "text", Content: "您好，我来帮您。", SentAt: convo.LastMessageAt},
+					}}
 				case "/api/dashboard/conversation/send_message":
 					var m support.Message
 					if err := json.NewDecoder(req.Body).Decode(&m); err != nil {
@@ -118,6 +122,9 @@ func TestAssignedChat(t *testing.T) {
 			d.online.Set(true)
 			d.list.Set(&support.Page[support.Conversation]{Results: []support.Conversation{convo}})
 			tt.Frame()
+			if !tt.HasExactText("2026-12-24 09:15") {
+				t.Fatal("missing date in conversation list", tt.Texts())
+			}
 			recordWindow(t, tt, fmt.Sprintf("inbox-%.0f", width))
 			if width == 1150 {
 				if err := tt.Click("设置"); err != nil {
@@ -147,6 +154,11 @@ func TestAssignedChat(t *testing.T) {
 			}
 			if !tt.HasExactText("ID 123456") {
 				t.Fatal("missing platform ID", tt.Texts())
+			}
+			for _, text := range []string{"2026-12-23 15:07", "2026-12-23 15:18", "2026-12-24 09:15", "已读", "撤回"} {
+				if !tt.HasExactText(text) {
+					t.Fatal("missing message metadata", text, tt.Texts())
+				}
 			}
 			d.drafts[id].Set("未发草稿")
 			tt.Frame()

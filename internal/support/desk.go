@@ -268,10 +268,17 @@ func Body(m Message) (string, []Asset) {
 }
 
 func Clock(raw string) string {
-	if len(raw) >= 16 {
-		return raw[11:16]
+	if raw == "" {
+		return ""
 	}
-	return raw
+	t, err := time.Parse(time.DateTime, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, raw)
+	}
+	if err != nil {
+		return raw
+	}
+	return t.Format("2006-01-02 15:04")
 }
 func Waiting(raw string, now time.Time) string {
 	if raw == "" {

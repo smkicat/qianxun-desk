@@ -73,6 +73,20 @@ func TestAttachmentRetryReusesUploadedAssetAndClientID(t *testing.T) {
 		t.Fatal("retry did not preserve idempotency")
 	}
 }
+func TestClockKeepsDateAndMinute(t *testing.T) {
+	for raw, want := range map[string]string{
+		"2026-12-31 23:59:55":           "2026-12-31 23:59",
+		"2027-01-01 00:00:01":           "2027-01-01 00:00",
+		"2026-12-24T09:15:06.123+08:00": "2026-12-24 09:15",
+		"09:15":                         "09:15",
+		"":                              "",
+	} {
+		if got := Clock(raw); got != want {
+			t.Errorf("Clock(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestMessageDisplayAndHistory(t *testing.T) {
 	body, a := Body(Message{MessageType: "html", Content: `<p>您好 &amp; 审核</p><img src="/api/assets/1" data-asset-id="x">`})
 	if body != "您好 & 审核" || len(a) != 1 || a[0].URL != "/api/assets/1" {
