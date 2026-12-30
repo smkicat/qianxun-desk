@@ -23,7 +23,12 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.mac_only && '["macos"]' || '["windows","android","macos"]') }}
-    runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || matrix.platform == 'android' && 'ubuntu-24.04' || 'macos-15' }}
+    # A retry tag can use the Intel pool if the arm64 queue is saturated.
+    # Both hosts compile and verify the same universal macOS DMG.
+    runs-on: >-
+      ${{ matrix.platform == 'windows' && 'windows-2022' ||
+          matrix.platform == 'android' && 'ubuntu-24.04' ||
+          contains(github.ref_name, '-r') && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 45
     environment: ${{ startsWith(github.ref, 'refs/tags/publish/') && format('release-{0}', matrix.platform) || 'preview' }}
     steps:
